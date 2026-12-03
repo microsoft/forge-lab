@@ -1,0 +1,340 @@
+<!doctype html><html lang=en-us><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Memory Safety Bugs in Rust Standard Library · FORGE Lab</title><meta name=description content="Knowing What You Trust: Three patterns behind memory safety bugs we found in Rust's standard library, and why Rust's safety model still matters even though it isn't perfect."><link rel=canonical href=https://microsoft.github.io/forge-lab/posts/rust-std-memory-safety/><link rel=icon href=/forge-lab/favicon.ico sizes="16x16 32x32 48x48"><link rel=icon href=/forge-lab/favicon.svg type=image/svg+xml sizes=any><meta property="og:title" content="Memory Safety Bugs in Rust Standard Library"><meta property="og:description" content="Knowing What You Trust: Three patterns behind memory safety bugs we found in Rust's standard library, and why Rust's safety model still matters even though it isn't perfect."><meta property="og:type" content="article"><meta property="og:url" content="https://microsoft.github.io/forge-lab/posts/rust-std-memory-safety/"><meta property="og:site_name" content="FORGE Lab"><meta property="og:image" content="https://microsoft.github.io/forge-lab/images/forge.png"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Colorful FORGE lettering beside an ink-and-wash painting of an artisan forging glowing metal."><meta name=twitter:card content="summary_large_image"><meta name=twitter:title content="Memory Safety Bugs in Rust Standard Library"><meta name=twitter:description content="Knowing What You Trust: Three patterns behind memory safety bugs we found in Rust's standard library, and why Rust's safety model still matters even though it isn't perfect."><meta name=twitter:image content="https://microsoft.github.io/forge-lab/images/forge.png"><meta name=twitter:image:alt content="Colorful FORGE lettering beside an ink-and-wash painting of an artisan forging glowing metal."><link rel=alternate type=application/rss+xml title="FORGE Lab" href=https://microsoft.github.io/forge-lab/index.xml><link rel=preload href=/forge-lab/fonts/literata-latin-opsz-normal.woff2 as=font type=font/woff2 crossorigin><link rel=stylesheet href=/forge-lab/css/main.min.e719fcb270c8fbf387863246123ef728acc0dc178778e21fab99704d76f88182.css integrity="sha256-5xn8snDI+/OHhjJGEj73KKzA3BeHeOIfq5lwTXb4gYI="><link rel=stylesheet href=/forge-lab/css/rust-inspection.min.52be5f4dbda0aba589d50b1db0c36067a0fbeb9fa79854824b826a0862fcd4f9.css integrity="sha256-Ur5fTb2gq6WJ1QsdsMNgZ6D765+nmFSCS4JqCGL81Pk="><script src=/forge-lab/js/rust-inspection.min.261faf107c1bbbbe590e1b9ef58df5e51eb5a11448c0eea852de6cd04f73e8d8.js integrity="sha256-Jh+vEHwbu75ZDhue9Y315R61oRRIwO6oUt5s0E9z6Ng=" defer></script></head><body><a class=skip-link href=#main>Skip to content</a><div class=site><header class=site-header><a class=wordmark href=/forge-lab/ aria-label="FORGE Lab home"><svg class="microsoft-logo" viewBox="0 0 23 23" width="23" height="23" aria-hidden="true" focusable="false"><path fill="#f25022" d="M0 0h11v11H0z"/><path fill="#7fba00" d="M12 0h11v11H12z"/><path fill="#00a4ef" d="M0 12h11v11H0z"/><path fill="#ffb900" d="M12 12h11v11H12z"/></svg>
+FORGE<span> Lab</span></a><nav aria-label="Main navigation"><a href=/forge-lab/posts/ aria-current=page>Writing</a>
+<a href=https://github.com/microsoft/forge-lab/blob/main/cve/cve.json aria-label="View CVE data on GitHub">CVE</a>
+<a href=https://github.com/microsoft/forge-lab>GitHub <span aria-hidden=true>↗</span></a></nav></header><main id=main><article class=post data-slug=rust-std-memory-safety><header class="page-heading page-heading-with-artwork"><a class=back-link href=/forge-lab/posts/>← All writings</a><h1>Memory Safety Bugs in Rust Standard Library</h1><p class=post-meta>By <a href=https://github.com/qwaz>Yechan Bae</a>
+<span aria-hidden=true>/ </span><time datetime=2026-11-09>November 9, 2026</time>
+<span aria-hidden=true>/ </span>19 min read</p><figure class="post-artwork rust-inspection" data-rust-inspection><img class=rust-inspection-still src=/forge-lab/posts/rust-std-memory-safety/cover.webp width=1536 height=1024 alt="An artisan inspecting a hairline crack in a forged iron ring with a fine metal pick." draggable=false decoding=async><div class=rust-inspection-layers aria-hidden=true><img class=rust-inspection-base src=/forge-lab/posts/rust-std-memory-safety/cover-base.webp width=1536 height=1024 alt draggable=false decoding=async>
+<svg class="rust-inspection-crack" viewBox="0 0 1536 1024" width="1536" height="1024" aria-hidden="true" focusable="false"><path data-crack-path="" d="M803 553l4-6 8-8 8-9 5-2 7-8 1-5 4-1 5-7 5-6 3-6 4-2 3-5 4-6 6-4 5-4 4-4 4-4" fill="none"/></svg>
+<img class=rust-inspection-head src=/forge-lab/posts/rust-std-memory-safety/cover-head.webp width=1536 height=1024 alt draggable=false decoding=async>
+<img class=rust-inspection-hand src=/forge-lab/posts/rust-std-memory-safety/cover-hand.webp width=1536 height=1024 alt draggable=false decoding=async></div></figure></header><aside class=toc aria-labelledby=toc-title><p class=toc-title id=toc-title>Contents</p><nav id=TableOfContents><ul><li><a href=#how-we-found-and-validated-the-bugs>How we found and validated the bugs</a></li><li><a href=#patterns-of-rusts-safety-bugs>Patterns of Rust&rsquo;s Safety Bugs</a><ul><li><a href=#pattern-1-trusting-code-not-to-panic>Pattern 1: Trusting code not to panic</a></li><li><a href=#pattern-2-trusting-user-provided-implementations-to-be-correct>Pattern 2: Trusting user-provided implementations to be correct</a></li><li><a href=#pattern-3-trusting-the-underlying-system>Pattern 3: Trusting the underlying system</a></li></ul></li><li><a href=#conclusion>Conclusion</a><ul><li><a href=#familiar-patterns-are-still-difficult-patterns-1-and-2>Familiar patterns are still difficult (Patterns 1 and 2)</a></li><li><a href=#system-boundary-bugs-are-now-within-reach-pattern-3>System boundary bugs are now within reach (Pattern 3)</a></li><li><a href=#rusts-high-bar-is-hard-to-meet-but-worth-keeping>Rust&rsquo;s high bar is hard to meet but worth keeping</a></li></ul></li><li><a href=#beyond-the-lab>Beyond the lab</a></li></ul></nav></aside><div class=prose><p>Microsoft&rsquo;s FORGE Lab found several memory safety issues in Rust&rsquo;s standard library (<code>std</code> and <code>core</code>), including cases where code written entirely in safe Rust can trigger undefined behavior. The research used Hyenas, FORGE&rsquo;s frontier research version of codename MDASH, an AI-powered vulnerability-scanning system. The findings reveal three recurring patterns of misplaced trust in unsafe code: trusting code not to panic, trusting user-provided implementations to be correct, and trusting the underlying system.</p><p>Rust&rsquo;s safety guarantees are precisely what make these findings interesting. Its rich type system and ownership model rule out whole classes of memory-safety issues, but much of the standard library relies on unsafe code underneath its safe APIs. When that code breaks its safety contract, even safe Rust can encounter behavior the language is designed to prevent.</p><p>Rust&rsquo;s memory-safety guarantees are increasingly important as the language
+becomes part of software that billions of people rely on every day. Billions of
+people are estimated to interact with Rust-based software or operating systems
+daily, often without knowing it.
+Microsoft made Rust a
+<a href=https://rustfoundation.org/media/guest-post-rust-is-tier-1-language-at-microsoft/>Tier-1 internal language</a>
+alongside C++, C#, and TypeScript, GitHub
+<a href=https://github.blog/ai-and-ml/generative-ai/migrating-the-github-copilot-runtime-to-rust-using-copilot/>rewrote the Copilot agent runtime in Rust</a>,
+and <a href=https://bun.com/blog/bun-in-rust>Bun</a>,
+<a href=https://blog.google/security/rust-in-android-move-fast-fix-things/>Android</a>,
+the <a href=https://lwn.net/Articles/1050174/>Linux kernel</a>, and
+<a href=https://blog.cloudflare.com/20-percent-internet-upgrade/>Cloudflare</a> are
+moving code to it as well. Much of this software relies on Rust&rsquo;s foundational
+libraries, <code>core</code> and <code>std</code>, and the safety guarantees of the APIs they provide.
+Bugs in those libraries can have consequences well beyond the code where they
+originate.</p><p>Unsafe Rust has been a long-running interest for us. Our team includes the
+people behind <a href=https://dl.acm.org/doi/10.1145/3477132.3483570>Rudra</a>, a static
+analyzer that looked for memory-safety bugs across the Rust ecosystem in 2021.
+We also write many of our own tools in Rust, so its safety is more than a
+research topic for us. This year, we took a closer look at the standard library
+to see what kinds of mistakes still show up in its unsafe code today.</p><p>In this post, we share some of the bugs we reported to the Rust issue tracker.
+We use them to discuss what Rust does and doesn&rsquo;t guarantee, why writing correct
+unsafe Rust is so difficult, and why Rust&rsquo;s safety model still matters even
+though its memory safety isn&rsquo;t perfect.</p><h2 id=how-we-found-and-validated-the-bugs>How we found and validated the bugs</h2><p>At <a href=https://www.microsoft.com/en-us/security/blog/2026/10/07/3-lessons-from-frontier-ai-vulnerability-research/>Microsoft FORGE Lab</a>, we study vulnerabilities in complex software, including the Rust standard library. Our team combines years of experience in vulnerability research with AI-assisted tools that help us investigate code and find bugs that are difficult to uncover through traditional analysis alone.</p><p>Some of the bugs in this post were found with help from Hyenas, our research version of <a href=https://www.microsoft.com/en-us/security/blog/2026/05/12/defense-at-ai-speed-microsofts-new-multi-model-agentic-security-system-tops-leading-industry-benchmark/>codename MDASH</a>. Our researchers investigated the underlying code, reproduced the bugs, assessed their potential security impact, and worked with Rust maintainers to report and fix them.</p><p>This post focuses on soundness bugs in the standard library&rsquo;s unsafe code. Bugs in the compiler itself, such as miscompilations and holes in the type system, are a different topic that we don&rsquo;t cover here.</p><aside class=post-note><p><strong>A note on open issues.</strong> At publication, two of the issues reported by our team
+remain open. The article also references related issues reported by others and
+fixes that are still under review. The Rust maintainers triaged and responded to
+our reports quickly, and we believe maintainers
+and the contributors working on these issues are doing their best and making
+the right tradeoffs among the many bugs they handle.</p><p>If you&rsquo;re interested in an open issue, please comment only when you have
+something genuinely new to contribute, such as new information or an affected
+real-world use case.</p></aside><h2 id=patterns-of-rusts-safety-bugs>Patterns of Rust&rsquo;s Safety Bugs</h2><p>At the lowest level, Rust uses
+<a href=https://doc.rust-lang.org/book/ch20-01-unsafe-rust.html><code>unsafe</code> blocks</a> to
+work with raw pointers and interact directly with the operating system.
+Much of the standard library, including <code>Vec</code> and <code>String</code>,
+is built from small unsafe pieces wrapped in safe APIs.
+Inside an <code>unsafe</code> block, the programmer takes responsibility for the guarantees
+the compiler can&rsquo;t check, and that responsibility extends to the safe API built
+around it. That API must be
+<a href=https://doc.rust-lang.org/nomicon/safe-unsafe-meaning.html>sound</a>: no matter
+how safe code uses it, it must be impossible to trigger undefined behavior.</p><p>Upholding that promise is harder than it looks. Consider a function that returns
+the byte at <code>idx</code> from any type that can be viewed as a byte slice, skipping the
+redundant bounds check after doing its own:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-rust data-lang=rust><span style=display:flex><span><span style=color:#66d9ef>pub</span> <span style=color:#66d9ef>fn</span> <span style=color:#a6e22e>get</span><span style=color:#f92672>&lt;</span>S: AsRef<span style=color:#f92672>&lt;</span>[<span style=color:#66d9ef>u8</span>]<span style=color:#f92672>&gt;&gt;</span>(s: <span style=color:#66d9ef>&amp;</span><span style=color:#a6e22e>S</span>, idx: <span style=color:#66d9ef>usize</span>) -&gt; Option<span style=color:#f92672>&lt;</span><span style=color:#66d9ef>u8</span><span style=color:#f92672>&gt;</span> {
+</span></span><span style=display:flex><span>    <span style=color:#66d9ef>if</span> idx <span style=color:#f92672>&lt;</span> s.as_ref().len() {
+</span></span><span style=display:flex><span>        <span style=color:#75715e>// SAFETY: we just checked that `idx` is in bounds.
+</span></span></span><span style=display:flex><span>        Some(<span style=color:#66d9ef>unsafe</span> { <span style=color:#f92672>*</span>s.as_ref().get_unchecked(idx) })
+</span></span><span style=display:flex><span>    } <span style=color:#66d9ef>else</span> {
+</span></span><span style=display:flex><span>        None
+</span></span><span style=display:flex><span>    }
+</span></span><span style=display:flex><span>}
+</span></span></code></pre></div><p>The hard part of unsafe Rust is knowing what you can trust. The function above
+looks correct, but it assumes that two calls to <code>as_ref</code> return the same slice.
+Because <code>S</code> is chosen by the caller, a safe <code>AsRef</code>
+implementation can return a long slice the first time and an empty one the
+second, and <code>get</code> reads out of bounds. Unsafe code must be careful with every
+call it makes, and the bugs we found fall into three patterns of misplaced
+trust: trusting code not to panic, trusting user-provided implementations to be
+correct, and trusting the underlying system.</p><h3 id=pattern-1-trusting-code-not-to-panic>Pattern 1: Trusting code not to panic</h3><p>Unsafe code often breaks an invariant for a moment and restores it afterward;
+for example, it may allocate an uninitialized buffer and fill it directly,
+avoiding redundant writes to zero the memory first. That&rsquo;s fine as long as the
+function runs to the end. But many operations in Rust can panic,
+from out-of-bounds indexing to calls into user-provided code, and by default a
+panic unwinds: it leaves the function early while still running destructors.
+Unwinding inside that window becomes an invisible exit that exposes the broken
+invariant to code that trusts it. Bugs of this kind are called panic safety
+bugs.</p><p><img src=panic-safety.svg alt="Flow diagram: a function breaks an invariant, calls code that may panic, and restores the invariant before returning. If the call panics, unwinding skips the restore step and runs a destructor on the broken state, causing undefined behavior."></p><h4 id=mapwindowsclone-156501><code>MapWindows::clone</code> (#156501)</h4><p>We identified
+<a href=https://github.com/rust-lang/rust/issues/156501>a panic safety issue in <code>MapWindows::clone</code></a>.
+<a href=https://doc.rust-lang.org/nightly/std/iter/trait.Iterator.html#method.map_windows><code>Iterator::map_windows</code></a>,
+a nightly API, yields overlapping windows of <code>N</code> items. It keeps the current
+window in a <code>Buffer</code> whose destructor drops the <code>N</code> items starting at <code>start</code>.
+In Rust 1.97.0,
+<a href=https://github.com/rust-lang/rust/blob/1.97.0/library/core/src/iter/adapters/map_windows.rs#L37-L43><code>library/core/src/iter/adapters/map_windows.rs</code></a>
+defines it as:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-rust data-lang=rust><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">37</span><span><span style=color:#66d9ef>struct</span> <span style=color:#a6e22e>Buffer</span><span style=color:#f92672>&lt;</span>T, <span style=color:#66d9ef>const</span> N: <span style=color:#66d9ef>usize</span><span style=color:#f92672>&gt;</span> {
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">38</span><span>    <span style=color:#75715e>// Invariant: `self.buffer[self.start..self.start + N]` is initialized,
+</span></span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">39</span><span>    <span style=color:#75715e>// with all other elements being uninitialized. This also
+</span></span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">40</span><span>    <span style=color:#75715e>// implies that `self.start &lt;= N`.
+</span></span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">41</span><span>    buffer: [[MaybeUninit<span style=color:#f92672>&lt;</span>T<span style=color:#f92672>&gt;</span>; N]; <span style=color:#ae81ff>2</span>],
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">42</span><span>    start: <span style=color:#66d9ef>usize</span>,
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">43</span><span>}
+</span></span></code></pre></div><p><a href=https://github.com/rust-lang/rust/blob/1.97.0/library/core/src/iter/adapters/map_windows.rs#L195-L203><code>Buffer::clone</code></a>,
+in the same file, built the new buffer first and filled it afterward:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-rust data-lang=rust><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">195</span><span><span style=color:#66d9ef>impl</span><span style=color:#f92672>&lt;</span>T: Clone, <span style=color:#66d9ef>const</span> N: <span style=color:#66d9ef>usize</span><span style=color:#f92672>&gt;</span> Clone <span style=color:#66d9ef>for</span> Buffer<span style=color:#f92672>&lt;</span>T, N<span style=color:#f92672>&gt;</span> {
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">196</span><span>    <span style=color:#66d9ef>fn</span> <span style=color:#a6e22e>clone</span>(<span style=color:#f92672>&amp;</span>self) -&gt; <span style=color:#a6e22e>Self</span> {
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">197</span><span>        <span style=color:#66d9ef>let</span> <span style=color:#66d9ef>mut</span> buffer <span style=color:#f92672>=</span> Buffer {
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">198</span><span>            buffer: [[<span style=color:#66d9ef>const</span> { MaybeUninit::uninit() }; N], [<span style=color:#66d9ef>const</span> { MaybeUninit::uninit() }; N]],
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">199</span><span>            start: <span style=color:#a6e22e>self</span>.start,
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">200</span><span>        };
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">201</span><span>        buffer.as_uninit_array_mut().write(self.as_array_ref().clone());
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">202</span><span>        buffer
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">203</span><span>    }
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">204</span><span>}
+</span></span></code></pre></div><p>After line 197, <code>buffer</code> breaks its own invariant: its slots are uninitialized,
+but its destructor is already armed. The <code>clone()</code> call on line 201 runs the
+user&rsquo;s <code>T::clone</code> before the slots are written. If that call panics, unwinding
+drops <code>buffer</code> and runs <code>drop_in_place</code> on <code>N</code> uninitialized values. Our proof of
+concept uses only safe code: an element type whose <code>clone</code> always panics, which causes
+a crash when the destructor accesses uninitialized memory. The
+<a href=https://github.com/rust-lang/rust/commit/4a647a5084fa9100cb506185fa9ee9ed454374ab>fix</a>
+holds the new buffer in <code>ManuallyDrop</code> until it is fully written, so unwinding
+leaks the half-built buffer instead of dropping it.</p><p>The general lesson is to treat every call to code you don&rsquo;t control, such as
+<code>clone</code>, <code>drop</code>, comparisons, closures, and iterator methods, as a possible early
+exit. Either finish the work that may panic before breaking an invariant, or
+make the broken state safe to unwind through: hold it in <code>ManuallyDrop</code>, or use
+a guard whose destructor restores the invariant, like <code>Vec</code>&rsquo;s internal
+<code>SetLenOnDrop</code>. The Rustonomicon covers this under
+<a href=https://doc.rust-lang.org/nomicon/exception-safety.html>exception safety</a>.</p><h4 id=allocators-must-not-unwind>Allocators must not unwind</h4><p>The recently stabilized <code>Allocator</code> API shows how hard panic safety is to get
+right. With <code>std</code>, an allocation failure
+<a href=https://doc.rust-lang.org/std/alloc/fn.handle_alloc_error.html>aborts the process</a>
+by default instead of unwinding, so much of the standard library&rsquo;s unsafe code
+assumes allocation never unwinds. Custom allocators can break that assumption.
+While the API was being stabilized, we reported
+<a href=https://github.com/rust-lang/rust/issues/156490>one place in <code>BTreeMap::insert</code></a>
+that becomes unsound when an allocator unwinds, and others reported more
+(<a href=https://github.com/rust-lang/rust/issues/159334>#159334</a>,
+<a href=https://github.com/rust-lang/rust/issues/159368>#159368</a>,
+<a href=https://github.com/rust-lang/rust/issues/159370>#159370</a>). Fixing them one by
+one would mean auditing everything that allocates, so the
+<a href=https://github.com/rust-lang/rust/pull/156882>stabilization</a>, shipping in
+Rust 1.100 on November 12, instead requires implementors never to unwind from
+the trait&rsquo;s methods or from <code>drop</code>. The proposal notes that &ldquo;unwinding out of
+many allocation-related methods was found to be a pervasive source of
+unsoundness.&rdquo;</p><h3 id=pattern-2-trusting-user-provided-implementations-to-be-correct>Pattern 2: Trusting user-provided implementations to be correct</h3><p>Unsafe code often calls into code its caller provides: a comparator, a trait
+implementation, a closure. That code is safe, but safe doesn&rsquo;t mean correct, and
+it can return inconsistent or plainly wrong answers. The question is who is
+responsible when it does. In C++, it&rsquo;s the caller. <code>std::sort</code> requires its
+comparator to be a strict weak ordering, and breaking that rule is undefined
+behavior. With libstdc++, sorting equal elements with <code>&lt;=</code> reads past the end of
+the vector:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-cpp data-lang=cpp><span style=display:flex><span>std<span style=color:#f92672>::</span>vector<span style=color:#f92672>&lt;</span><span style=color:#66d9ef>int</span><span style=color:#f92672>&gt;</span> v(<span style=color:#ae81ff>100</span>, <span style=color:#ae81ff>42</span>);
+</span></span><span style=display:flex><span><span style=color:#75715e>// Bug: `&lt;=` is not a strict weak ordering, since cmp(a, a) is true.
+</span></span></span><span style=display:flex><span>std<span style=color:#f92672>::</span>sort(v.begin(), v.end(), [](<span style=color:#66d9ef>int</span> a, <span style=color:#66d9ef>int</span> b) { <span style=color:#66d9ef>return</span> a <span style=color:#f92672>&lt;=</span> b; });
+</span></span><span style=display:flex><span><span style=color:#75715e>// AddressSanitizer: heap-buffer-overflow in std::__introsort_loop
+</span></span></span></code></pre></div><p>The same comparator passed to Rust&rsquo;s
+<a href=https://doc.rust-lang.org/std/primitive.slice.html#method.sort_by><code>sort_by</code></a>
+is only a logic error. The sort may panic or leave the slice in an unspecified
+order, but it never causes undefined behavior. The responsibility sits with the
+unsafe code. The comparator is safe code supplied by the caller, so the unsafe
+code inside the sort must stay sound no matter what it returns. The same goes for every safe
+trait a user can implement: comparisons can be inconsistent, an
+<code>ExactSizeIterator</code> can report a length that doesn&rsquo;t match the items it yields,
+and <code>Borrow</code> can return a different value on each call.</p><h4 id=strreplace-with-a-custom-pattern-156491><code>str::replace</code> with a custom <code>Pattern</code> (#156491)</h4><p>Another of our bug reports shows how easy this trust is to miss:
+<a href=https://github.com/rust-lang/rust/issues/156491><code>str::replace</code> with a custom <code>Pattern</code> can create a non-UTF-8 <code>String</code></a>.
+String search APIs accept any type that implements the nightly <code>Pattern</code> trait,
+and a pattern can describe itself through <code>as_utf8_pattern</code>. <code>str::replace</code> uses
+that description to take a fast path when replacing one ASCII byte with another.
+In Rust 1.96.0, the fast path in
+<a href=https://github.com/rust-lang/rust/blob/1.96.0/library/alloc/src/str.rs#L268-L278><code>library/alloc/src/str.rs</code></a>
+looked like this:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-rust data-lang=rust><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">268</span><span><span style=color:#66d9ef>pub</span> <span style=color:#66d9ef>fn</span> <span style=color:#a6e22e>replace</span><span style=color:#f92672>&lt;</span>P: <span style=color:#a6e22e>Pattern</span><span style=color:#f92672>&gt;</span>(<span style=color:#f92672>&amp;</span>self, from: <span style=color:#a6e22e>P</span>, to: <span style=color:#66d9ef>&amp;</span><span style=color:#66d9ef>str</span>) -&gt; String {
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">269</span><span>    <span style=color:#75715e>// Fast path for replacing a single ASCII character with another.
+</span></span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">270</span><span>    <span style=color:#66d9ef>if</span> <span style=color:#66d9ef>let</span> Some(from_byte) <span style=color:#f92672>=</span> <span style=color:#66d9ef>match</span> from.as_utf8_pattern() {
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">271</span><span>        Some(Utf8Pattern::StringPattern([from_byte])) <span style=color:#f92672>=&gt;</span> Some(<span style=color:#f92672>*</span>from_byte),
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">272</span><span>        Some(Utf8Pattern::CharPattern(c)) <span style=color:#f92672>=&gt;</span> c.as_ascii().map(<span style=color:#f92672>|</span>ascii_char<span style=color:#f92672>|</span> ascii_char.to_u8()),
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">273</span><span>        _ <span style=color:#f92672>=&gt;</span> None,
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">274</span><span>    } {
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">275</span><span>        <span style=color:#66d9ef>if</span> <span style=color:#66d9ef>let</span> [to_byte] <span style=color:#f92672>=</span> to.as_bytes() {
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">276</span><span>            <span style=color:#66d9ef>return</span> <span style=color:#66d9ef>unsafe</span> { replace_ascii(self.as_bytes(), from_byte, <span style=color:#f92672>*</span>to_byte) };
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">277</span><span>        }
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">278</span><span>    }
+</span></span></code></pre></div><p><a href=https://github.com/rust-lang/rust/blob/1.96.0/library/alloc/src/str.rs#L708-L712><code>replace_ascii</code></a>,
+in the same file, then rewrites the bytes:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-rust data-lang=rust><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">708</span><span><span style=color:#66d9ef>unsafe</span> <span style=color:#66d9ef>fn</span> <span style=color:#a6e22e>replace_ascii</span>(utf8_bytes: <span style=color:#66d9ef>&amp;</span>[<span style=color:#66d9ef>u8</span>], from: <span style=color:#66d9ef>u8</span>, to: <span style=color:#66d9ef>u8</span>) -&gt; String {
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">709</span><span>    <span style=color:#66d9ef>let</span> result: Vec<span style=color:#f92672>&lt;</span><span style=color:#66d9ef>u8</span><span style=color:#f92672>&gt;</span> <span style=color:#f92672>=</span> utf8_bytes.iter().map(<span style=color:#f92672>|</span>b<span style=color:#f92672>|</span> <span style=color:#66d9ef>if</span> <span style=color:#f92672>*</span>b <span style=color:#f92672>==</span> from { to } <span style=color:#66d9ef>else</span> { <span style=color:#f92672>*</span>b }).collect();
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">710</span><span>    <span style=color:#75715e>// SAFETY: We replaced ascii with ascii on valid utf8 strings.
+</span></span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">711</span><span>    <span style=color:#66d9ef>unsafe</span> { String::from_utf8_unchecked(result) }
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">712</span><span>}
+</span></span></code></pre></div><p>The <code>CharPattern</code> branch on line 272 checks that the character is ASCII, but the
+<code>StringPattern</code> branch on line 271 assumes a one-byte string pattern must be
+ASCII. That holds for <code>&amp;str</code> patterns, but <code>StringPattern</code> stored <code>&[u8]</code>, and
+<code>as_utf8_pattern</code> is a safe method any <code>Pattern</code> can implement. In our proof of
+concept, a custom pattern reports the single byte <code>0x80</code>, which only appears
+inside multibyte UTF-8 sequences:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-rust data-lang=rust><span style=display:flex><span><span style=color:#66d9ef>impl</span> Pattern <span style=color:#66d9ef>for</span> NonAsciiBytePattern {
+</span></span><span style=display:flex><span>    <span style=color:#75715e>// ...
+</span></span></span><span style=display:flex><span>    <span style=color:#66d9ef>fn</span> <span style=color:#a6e22e>as_utf8_pattern</span>(<span style=color:#f92672>&amp;</span>self) -&gt; Option<span style=color:#f92672>&lt;</span>Utf8Pattern<span style=color:#f92672>&lt;</span>&#39;_<span style=color:#f92672>&gt;&gt;</span> {
+</span></span><span style=display:flex><span>        <span style=color:#66d9ef>static</span> <span style=color:#66d9ef>NEEDLE</span>: [<span style=color:#66d9ef>u8</span>; <span style=color:#ae81ff>1</span>] <span style=color:#f92672>=</span> [<span style=color:#ae81ff>0x80</span>];
+</span></span><span style=display:flex><span>        Some(Utf8Pattern::StringPattern(<span style=color:#f92672>&amp;</span><span style=color:#66d9ef>NEEDLE</span>))
+</span></span><span style=display:flex><span>    }
+</span></span><span style=display:flex><span>}
+</span></span><span style=display:flex><span>
+</span></span><span style=display:flex><span><span style=color:#75715e>// &#34;\u{d000}&#34; is [ed, 80, 80]; the result is [ed, 3f, 3f], which is not UTF-8.
+</span></span></span><span style=display:flex><span><span style=color:#66d9ef>let</span> corrupted <span style=color:#f92672>=</span> <span style=color:#e6db74>&#34;</span><span style=color:#ae81ff>\u{d000}</span><span style=color:#e6db74>&#34;</span>.replace(NonAsciiBytePattern, <span style=color:#e6db74>&#34;?&#34;</span>);
+</span></span></code></pre></div><p><code>str::replace</code> rewrites the continuation bytes and returns a <code>String</code> that isn&rsquo;t
+valid UTF-8, and later string operations that rely on UTF-8 reach undefined
+behavior. The
+<a href=https://github.com/rust-lang/rust/pull/156556>fix</a> changed <code>StringPattern</code> to
+hold <code>&amp;str</code> instead of <code>&[u8]</code>, so the type itself now guarantees UTF-8.</p><p>When unsafe code depends on a property of a user-provided implementation, don&rsquo;t
+take it on faith. Call the implementation once and keep the result, validate
+what it returns, or encode the property in a type that safe code can&rsquo;t forge, as
+this fix did. If none of those work, make the trait <code>unsafe</code> so implementors
+explicitly promise to uphold it.</p><h4 id=more-examples>More examples</h4><p><code>join</code> shows how easy it is to fix this kind of bug only partway. In 2020, we
+reported that it trusted <code>Borrow::borrow</code> to return the same string on each call
+(<a href=https://rustsec.org/advisories/CVE-2020-36323.html>CVE-2020-36323</a>), and the
+fix handled strings that shrink between calls. In April 2026, the same function
+<a href=https://github.com/rust-lang/rust/pull/155708>needed another fix</a>: <code>join</code>
+borrows the first element twice, and if it grows on the second call, the
+remaining-length calculation underflows into a heap overflow. The earlier fix
+had never covered that path.</p><p>Others reported similar problems in the <code>Pattern</code> API this year. A safe
+<code>Pattern</code> can hand back a valid searcher built for a different string, and
+consumers such as <code>strip_prefix_of</code> apply its ranges to the original string
+unchecked, reading out of bounds
+(<a href=https://github.com/rust-lang/rust/issues/158265>#158265</a>). The same problem
+turned up in <code>split_once</code>
+(<a href=https://github.com/rust-lang/rust/issues/165076>#165076</a>) after a report that
+the <code>Searcher</code> contract doesn&rsquo;t spell out what <code>str::split</code> relies on
+(<a href=https://github.com/rust-lang/rust/issues/164904>#164904</a>). Both bugs are
+still open.</p><h3 id=pattern-3-trusting-the-underlying-system>Pattern 3: Trusting the underlying system</h3><p>The first two patterns stay inside Rust code. The third sits at the boundary
+with the operating system, where unsafe code trusts process-wide state such as
+signal stacks, memory mappings, and the environment, which other threads, C
+libraries, or the kernel can touch at any time. These bugs have been hard to
+find automatically, because a static analyzer would need to model all of that
+surrounding behavior. AI agents change the picture: they understand enough about
+the environment the code runs in to make this area practical to search. We
+started exploring it and found some interesting bugs.</p><h4 id=processexit-and-the-main-threads-signal-stack-161018><code>process::exit</code> and the main thread&rsquo;s signal stack (#161018)</h4><p>When a thread overflows its stack, Rust prints a clear message and aborts
+instead of crashing with a bare segmentation fault:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-text data-lang=text><span style=display:flex><span>thread &#39;main&#39; (3307186) has overflowed its stack
+</span></span><span style=display:flex><span>fatal runtime error: stack overflow, aborting
+</span></span></code></pre></div><p>This relies on a few pieces of process-wide state. Each thread&rsquo;s stack ends in a
+guard page, an inaccessible region just past the stack&rsquo;s limit: <code>pthread</code>
+reserves one for every spawned thread, and on Linux the kernel&rsquo;s own stack guard
+plays that role for the main thread. Touching it raises <code>SIGSEGV</code>, and Rust
+registers a handler for that signal. The handler can&rsquo;t run on the stack that just
+overflowed, so Rust also gives each thread an alternate signal stack, a small
+separate mapping with a guard page of its own, which the kernel switches to when
+it delivers the signal. The handler checks that the faulting address is inside
+the guard page, prints the message, and aborts.</p><p><img src=stack-overflow.svg alt="Diagram: one column of memory. The main thread&rsquo;s stack frames grow down until the next frame lands in the guard page below, which has no access. That access raises SIGSEGV, which invokes Rust&rsquo;s registered signal handler. The handler runs on the alternate signal stack, a separate read/write mapping further down with its own guard page. In the bug, process::exit in a child thread unmaps that alternate stack while it is still registered."></p><p><a href=https://github.com/rust-lang/rust/issues/161018>We found</a> that calling
+<code>process::exit</code> from a child thread tears down the main thread&rsquo;s alternate stack
+while the main thread is still running. <code>process::exit</code> runs the runtime&rsquo;s
+cleanup before calling libc&rsquo;s <code>exit</code>, and in Rust 1.98.0 that cleanup ends in
+<a href=https://github.com/rust-lang/rust/blob/1.98.0/library/std/src/sys/pal/unix/stack_overflow.rs#L196-L203><code>library/std/src/sys/pal/unix/stack_overflow.rs</code></a>:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-rust data-lang=rust><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">196</span><span><span style=color:#66d9ef>pub</span> <span style=color:#66d9ef>unsafe</span> <span style=color:#66d9ef>fn</span> <span style=color:#a6e22e>cleanup</span>() {
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">197</span><span>    <span style=color:#66d9ef>if</span> <span style=color:#a6e22e>cfg!</span>(panic <span style=color:#f92672>=</span> <span style=color:#e6db74>&#34;immediate-abort&#34;</span>) {
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">198</span><span>        <span style=color:#66d9ef>return</span>;
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">199</span><span>    }
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">200</span><span>    <span style=color:#75715e>// FIXME: I probably cause more bugs than I&#39;m worth!
+</span></span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">201</span><span>    <span style=color:#75715e>// see https://github.com/rust-lang/rust/issues/111272
+</span></span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">202</span><span>    <span style=color:#66d9ef>unsafe</span> { drop_handler(<span style=color:#66d9ef>MAIN_ALTSTACK</span>.load(Ordering::Relaxed)) };
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">203</span><span>}
+</span></span></code></pre></div><p>Line 202 passes <code>MAIN_ALTSTACK</code>, the main thread&rsquo;s alternate stack, to
+<a href=https://github.com/rust-lang/rust/blob/1.98.0/library/std/src/sys/pal/unix/stack_overflow.rs#L297-L301><code>drop_handler</code></a>:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-rust data-lang=rust><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">297</span><span><span style=color:#75715e>// SAFETY: we warned the caller this disables the alternate signal stack!
+</span></span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">298</span><span><span style=color:#66d9ef>unsafe</span> { sigaltstack(<span style=color:#f92672>&amp;</span>disabling_stack, ptr::null_mut()) };
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">299</span><span><span style=color:#75715e>// SAFETY: We know from `get_stackp` that the alternate stack we installed is part of
+</span></span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">300</span><span><span style=color:#75715e>// a mapping that started one page earlier, so walk back a page and unmap from there.
+</span></span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">301</span><span><span style=color:#66d9ef>unsafe</span> { munmap(data.sub(page_size), sigstack_size <span style=color:#f92672>+</span> page_size) };
+</span></span></code></pre></div><p>Line 298 disables the alternate stack of the calling thread, but line 301 unmaps
+the main thread&rsquo;s. The code assumes it runs on the main thread, which isn&rsquo;t true
+when a child thread calls <code>process::exit</code>. The main thread keeps running until
+libc&rsquo;s <code>exit</code> finishes, with its signal stack registration still pointing at
+unmapped memory. If it overflows its stack in that window, the kernel can&rsquo;t
+deliver the signal, and our proof of concept dies with a plain segmentation
+fault instead of Rust&rsquo;s message. The bug dates back to
+<a href=https://github.com/rust-lang/rust/pull/28069>2015</a>, and the
+<a href=https://github.com/rust-lang/rust/pull/161037>fix</a> stops cleaning up the main
+thread&rsquo;s alternate stack altogether.</p><p>We also checked whether this could become a security issue. In theory, it could
+lead to code execution: if a writable mapping landed at the old alternate
+stack&rsquo;s address, the kernel would deliver the main thread&rsquo;s next signal onto it,
+and another thread could overwrite the handler&rsquo;s frame, such as its return
+address, while it runs. In practice, the conditions are very tight. Everything
+has to happen in the brief window before libc&rsquo;s <code>exit</code> finishes, the new mapping
+must have exactly the right size to reuse that address, and overwriting the
+frame takes a second race inside a short handler. For issue #161018, our testing
+found no reliable exploitation path under the conditions examined, and we
+assessed practical exploitation as unlikely. This assessment does not
+automatically apply to the other issues discussed.
+The <a href=https://github.com/rust-lang/rust/issues/161018>issue</a> has more details in
+its security impact analysis.</p><h4 id=commandextexec-and-the-global-environment-156951><code>CommandExt::exec</code> and the global environment (#156951)</h4><p><a href=https://github.com/rust-lang/rust/issues/156951>Our other report</a> involves the
+process environment. On Unix, <code>CommandExt::exec</code> replaces the current process
+with a new program. When the command has its own environment variables, <code>exec</code>
+points the process-global <code>environ</code> at a new array, calls <code>execvp</code>, and restores
+<code>environ</code> if <code>execvp</code> fails. In Rust 1.99.0, <code>Command::exec</code> takes the
+environment lock in
+<a href=https://github.com/rust-lang/rust/blob/1.99.0/library/std/src/sys/process/unix/unix.rs#L242-L244><code>library/std/src/sys/process/unix/unix.rs</code></a>:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-rust data-lang=rust><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">242</span><span><span style=color:#66d9ef>let</span> _lock <span style=color:#f92672>=</span> sys::env::env_read_lock();
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">243</span><span>
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">244</span><span><span style=color:#66d9ef>let</span> Err(e) <span style=color:#f92672>=</span> self.do_exec(theirs, envp.as_ref());
+</span></span></code></pre></div><p><a href=https://github.com/rust-lang/rust/blob/1.99.0/library/std/src/sys/process/unix/unix.rs#L409-L414><code>Command::do_exec</code></a>,
+in the same file, then swaps the environment:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-rust data-lang=rust><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">409</span><span>    _reset <span style=color:#f92672>=</span> Some(Reset(<span style=color:#f92672>*</span>sys::env::environ()));
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">410</span><span>    <span style=color:#f92672>*</span>sys::env::environ() <span style=color:#f92672>=</span> envp.as_ptr();
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">411</span><span>}
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">412</span><span>
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">413</span><span>libc::execvp(self.get_program_cstr().as_ptr(), self.get_argv().as_ptr());
+</span></span><span style=display:flex><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:.4em;padding:0 .4em;color:#7f7f7f">414</span><span>Err(io::Error::last_os_error())
+</span></span></code></pre></div><p>Line 242 takes only the read side of the environment lock, yet line 410 writes
+the process-global <code>environ</code>; line 409 saves the old value so it can be restored
+if <code>execvp</code> on line 413 fails. Writing <code>environ</code> under a read lock lets other
+threads in. A thread calling <code>env::var</code> takes the same read lock and can see
+variables meant only for the new program, and two failed <code>exec</code> calls racing
+each other can leave <code>environ</code> pointing at a freed array that a later
+<code>env::vars_os()</code> reads. Both proofs of concept use only safe Rust. A
+<a href=https://github.com/rust-lang/rust/pull/55939>2018 fix</a> held an exclusive lock
+here, but when the environment lock became a
+<a href=https://github.com/rust-lang/rust/pull/81850>read-write lock</a> in 2021, <code>exec</code>
+kept the read side. A fix that avoids touching <code>environ</code> by calling <code>execve</code>
+directly is <a href=https://github.com/rust-lang/rust/pull/157144>in review</a>.</p><p>The environment has caused trouble before. After a
+<a href=https://github.com/rust-lang/rust/issues/27970>discussion that began in 2015</a>,
+the 2024 edition
+<a href=https://doc.rust-lang.org/edition-guide/rust-2024/newly-unsafe-functions.html>marked <code>env::set_var</code> as <code>unsafe</code></a>,
+because C functions on most Unix platforms read the environment without going
+through Rust&rsquo;s lock.</p><h4 id=processexit-and-thread-local-destructors-164243><code>process::exit</code> and thread-local destructors (#164243)</h4><p>Getting this boundary right is hard, and more problems are still open. While
+exploring this area, we independently ran into a double free in safe code that
+<code>process::exit</code> can cause through thread-local destructors. It was reported by
+someone else (<a href=https://github.com/rust-lang/rust/issues/164243>#164243</a>), but
+it&rsquo;s worth mentioning here. libc&rsquo;s <code>exit</code> first runs the calling thread&rsquo;s
+thread-local destructors, as C++ requires, and Rust registers its destructors
+the same way. If a destructor calls <code>process::exit</code> while a thread local is
+being replaced, libc drops that thread local a second time. A
+<a href=https://github.com/rust-lang/rust/pull/165125>proposed fix</a> switches
+<code>process::exit</code> to POSIX <code>_exit</code>, which ends the process without running these
+handlers.</p><h2 id=conclusion>Conclusion</h2><p>Every unsafe block rests on assumptions about the code around it. The bugs in
+this post came from three kinds of misplaced trust:</p><ul><li>that code won&rsquo;t panic at the wrong moment,</li><li>that a caller-provided implementation behaves correctly, and</li><li>that the process-wide state Rust shares with the operating system and the C
+library stays the way the code expects.</li></ul><h3 id=familiar-patterns-are-still-difficult-patterns-1-and-2>Familiar patterns are still difficult (Patterns 1 and 2)</h3><p>The first two patterns are well studied. <a href=https://dl.acm.org/doi/10.1145/3477132.3483570>Rudra</a> looked for both in 2021, and the standard library was already fixing panic safety bugs in 2015 (<a href=https://rustsec.org/advisories/CVE-2015-20001.html>CVE-2015-20001</a>). They remain challenging to avoid because any call inside unsafe code might unwind or run code the caller supplied.</p><p>What we saw this year was mixed. On the positive side, the nightly process is
+working. Many reports were caught while the affected APIs were still unstable,
+and several were fixed by changing the design before stabilization.
+<code>StringPattern</code> now <a href=https://github.com/rust-lang/rust/pull/156556>holds <code>&amp;str</code> instead of <code>&[u8]</code></a>,
+and <code>Allocator</code> was
+<a href=https://github.com/rust-lang/rust/pull/156882>stabilized</a> with a rule that
+implementors must not unwind. At the same time, bugs in these patterns still
+reach stable releases, and their fixes aren&rsquo;t always complete. <code>join</code> was fixed
+in 2020 and
+<a href=https://github.com/rust-lang/rust/pull/155708>needed another fix</a> in 2026 for
+a path the first fix had missed.</p><h3 id=system-boundary-bugs-are-now-within-reach-pattern-3>System boundary bugs are now within reach (Pattern 3)</h3><p>The third pattern is different. Its bugs live where Rust meets the layers below
+it: the kernel, through system calls such as <code>sigaltstack</code> and <code>munmap</code>, and the
+C library, through process-wide state such as <code>environ</code> and the cleanup that
+libc&rsquo;s <code>exit</code> runs. Getting them right takes knowledge that lives outside
+Rust&rsquo;s type system, which has made these bugs difficult to find with
+traditional static analysis. That may also be why they last so long. The
+<code>process::exit</code> signal stack bug was in the standard library for nearly 11
+years, and <code>exec</code> has written <code>environ</code> under a read lock since 2021. Unlike our
+reports in the first two patterns, both affect stable Rust.</p><p>Language models already know a great deal about how these interfaces behave, so
+agentic scanners can check unsafe code against the system it runs on, not just
+the language. We
+think this boundary is one of the most promising places for agentic security
+research, in Rust and beyond.</p><h3 id=rusts-high-bar-is-hard-to-meet-but-worth-keeping>Rust&rsquo;s high bar is hard to meet but worth keeping</h3><p>Rust holds its safe APIs to a stricter standard than C and C++. Safe code must never be able to cause undefined behavior, no matter how it uses an API. In C++, a comparator that breaks <code>std::sort</code>&rsquo;s ordering requirement causes undefined behavior, while Rust&rsquo;s <code>sort</code> must stay memory-safe with any <code>Ord</code> implementation. POSIX doesn&rsquo;t guarantee that <code>setenv</code> is safe to call while another thread reads the environment. That makes memory safety bugs in Rust hard to compare one-to-one with bugs in other languages.</p><p>For the same reason, a soundness bug in the standard library isn&rsquo;t automatically
+a vulnerability in the programs that use it. Each bug in this post needs an
+unusual setup to trigger, such as a panic at exactly the wrong moment, a
+deliberately misbehaving implementation, or calling <code>process::exit</code> from a child
+thread. It becomes a serious vulnerability only if a real program reaches the
+API in that way.</p><p>Rust&rsquo;s safety standard is strict and difficult to meet, but it&rsquo;s also useful. It gives an unambiguous answer to what counts as a soundness bug, so problems can be fixed and prevented once in the library, instead of in every program that uses it. Rust&rsquo;s safety model strikes the right balance between control, safety, and performance for systems programming, which is why so many projects choose it.</p><h2 id=beyond-the-lab>Beyond the lab</h2><p>At Microsoft FORGE Lab, we&rsquo;re exploring how technology such as codename MDASH can help researchers find bugs like the ones in this post at greater scale. Rust&rsquo;s standard library is one of several foundational open source projects where we&rsquo;re applying this approach.</p><p><strong>This research also extends beyond the lab.</strong> It helps inform the development of codename MDASH, which brings agentic vulnerability discovery into Microsoft Defender. These findings can also serve as inputs to Microsoft Perception, our new multi-agent security system, where specialized agents work together across broader security workflows. For example, the Web App Pen Test Agent can use codename MDASH findings to help prioritize testing, validate exploitability against live applications, and produce actionable vulnerabilities that downstream agents can use to prioritize and support remediation. This connects AI-powered code analysis with real-world security validation and response, helping security teams move from identifying potential vulnerabilities to understanding and addressing actual risk.</p><p>Our goal isn’t to simply find more bugs, it&rsquo;s to identify meaningful issues, turn those findings into actionable research, and improve the safety of foundational software that developers and organizations depend on.</p></div></article></main><footer class=site-footer><span>FORGE Lab <span aria-hidden=true>·</span> Microsoft Security</span><div><a href=/forge-lab/privacy/>Privacy</a>
+<a href=https://github.com/microsoft/forge-lab/blob/main/LICENSE>CC BY 4.0</a>
+<a href=/forge-lab/index.xml>RSS</a></div></footer></div><template id=microsoft-logo-template><svg class="microsoft-logo" viewBox="0 0 23 23" width="23" height="23" aria-hidden="true" focusable="false"><path fill="#f25022" d="M0 0h11v11H0z"/><path fill="#7fba00" d="M12 0h11v11H12z"/><path fill="#00a4ef" d="M0 12h11v11H0z"/><path fill="#ffb900" d="M12 12h11v11H12z"/></svg>
+</template><script src=/forge-lab/js/brand-wordmarks.min.75b2ff0bb11dea33e736ba76fb86dfceb06dd72eebec67faed4c25536d3dc68c.js integrity="sha256-dbL/C7Ed6jPnNrp2+4bfzrBt1y7r7Gf67UwlU209xow=" defer></script><script src=/forge-lab/js/analytics.min.d0badc1179852b00f7a3026708a9bb086a32f58746ddc23c8bfd94de5e7a16bd.js integrity="sha256-0LrcEXmFKwD3owJnCKm7CGoy9YdG3cI8i/2U3l56Fr0=" data-instrumentation-key=5449b696-c544-491e-ae84-81ae961c78bf data-ingestion-endpoint=https://eastus-8.in.applicationinsights.azure.com/ data-site-url=https://microsoft.github.io/forge-lab/ data-page-url=https://microsoft.github.io/forge-lab/posts/rust-std-memory-safety/ defer></script></body></html>
