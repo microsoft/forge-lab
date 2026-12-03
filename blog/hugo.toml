@@ -1,4 +1,4 @@
-baseURL = "https://forge-blog.github.io/"
+baseURL = "https://microsoft.github.io/forge-lab/"
 locale = "en-us"
 title = "FORGE Lab"
 disableKinds = ["taxonomy", "term"]

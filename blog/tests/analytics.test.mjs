@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 const source = readFileSync(new URL("../assets/js/analytics.js", import.meta.url), "utf8");
 
-function run({ navigator = {}, origin = "https://forge-blog.github.io", referrer = "https://example.com/private?q=secret#fragment", settings = {}, window = {} } = {}) {
+function run({ navigator = {}, origin = "https://microsoft.github.io", referrer = "https://example.com/private?q=secret#fragment", settings = {}, window = {} } = {}) {
   const calls = [];
   const context = {
     URL,
@@ -19,8 +19,8 @@ function run({ navigator = {}, origin = "https://forge-blog.github.io", referrer
       currentScript: { dataset: {
         instrumentationKey: "5449b696-c544-491e-ae84-81ae961c78bf",
         ingestionEndpoint: "https://eastus-8.in.applicationinsights.azure.com/",
-        siteUrl: "https://forge-blog.github.io/",
-        pageUrl: "https://forge-blog.github.io/posts/example/?secret=value#fragment",
+        siteUrl: "https://microsoft.github.io/forge-lab/",
+        pageUrl: "https://microsoft.github.io/forge-lab/posts/example/?secret=value#fragment",
         ...settings,
       } },
       title: "Example article",
@@ -38,7 +38,7 @@ function run({ navigator = {}, origin = "https://forge-blog.github.io", referrer
 }
 
 test("sends one canonical pageview for the homepage and individual articles without credentials or identifiers", () => {
-  for (const pageUrl of ["https://forge-blog.github.io/", "https://forge-blog.github.io/posts/example/"]) {
+  for (const pageUrl of ["https://microsoft.github.io/forge-lab/", "https://microsoft.github.io/forge-lab/posts/example/"]) {
     const calls = run({ settings: { pageUrl: `${pageUrl}?secret=value#fragment` } });
     assert.equal(calls.length, 1);
     const { url, options } = calls[0];

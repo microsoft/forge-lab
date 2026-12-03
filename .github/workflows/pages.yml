@@ -1,0 +1,80 @@
+name: Publish blog
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "blog/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: blog-gh-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'microsoft/forge-lab' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HUGO_VERSION: "0.168.0"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Hugo
+        shell: bash
+        run: |
+          set -euo pipefail
+          tool_dir="$RUNNER_TEMP/hugo"
+          mkdir -p "$tool_dir"
+          archive="hugo_extended_${HUGO_VERSION}_linux-amd64.tar.gz"
+          release="https://github.com/gohugoio/hugo/releases/download/v${HUGO_VERSION}"
+          curl --fail --silent --show-error --location --retry 3 \
+            "$release/$archive" -o "$tool_dir/$archive"
+          curl --fail --silent --show-error --location --retry 3 \
+            "$release/hugo_${HUGO_VERSION}_checksums.txt" -o "$tool_dir/checksums.txt"
+          cd "$tool_dir"
+          grep -F "  $archive" checksums.txt | sha256sum --check --strict
+          tar -xzf "$archive" hugo
+          echo "$tool_dir" >> "$GITHUB_PATH"
+      - name: Test and build
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test blog/tests/*.test.mjs
+          hugo --source blog --destination "$RUNNER_TEMP/blog-public" --minify
+          touch "$RUNNER_TEMP/blog-public/.nojekyll"
+      - name: Publish gh-pages
+        shell: bash
+        run: |
+          set -euo pipefail
+          parents=()
+          if [[ -n "$(git ls-remote --heads origin refs/heads/gh-pages)" ]]; then
+            git fetch --no-tags origin refs/heads/gh-pages
+            parents=(-p "$(git rev-parse FETCH_HEAD)")
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+
+          # A separate index publishes only build output, preserving branch history.
+          export GIT_DIR="$GITHUB_WORKSPACE/.git"
+          export GIT_WORK_TREE="$RUNNER_TEMP/blog-public"
+          export GIT_INDEX_FILE="$RUNNER_TEMP/gh-pages.index"
+          cd "$GIT_WORK_TREE"
+          git read-tree --empty
+          git add --all
+          tree="$(git write-tree)"
+          if [[ ${#parents[@]} -gt 0 ]] && [[ "$tree" == "$(git rev-parse 'FETCH_HEAD^{tree}')" ]]; then
+            echo 'Published blog is already up to date.'
+            exit 0
+          fi
+          commit="$(git commit-tree "$tree" "${parents[@]}" -m "Publish blog from $GITHUB_SHA")"
+          git push origin "$commit:refs/heads/gh-pages"
+      - name: Request Pages publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"

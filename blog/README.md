@@ -41,7 +41,7 @@ content/posts/my-post/
 ```
 
 A text-only post can instead be a single file, such as
-`content/posts/welcome.md`. Both forms publish to `/posts/<slug>/`. To add
+`content/posts/welcome.md`. Both forms publish to `/forge-lab/posts/<slug>/`. To add
 images later, move it to `<slug>/index.md` and keep the same `slug`.
 
 ## Front matter
@@ -106,6 +106,33 @@ rebuilds.
 3. Check the post at desktop and narrow mobile widths.
 4. Commit only the post bundle and any intentional asset changes. Do not
    commit the generated `public/` or `resources/` directories.
+
+## Deployment
+
+The production URL is <https://microsoft.github.io/forge-lab/>. The configured
+`baseURL` includes `/forge-lab/`; preserve that prefix when adding links and assets.
+
+The `Publish blog` workflow in `.github/workflows/pages.yml` tests and builds
+the site when blog files change on `main`, or when manually dispatched. It
+publishes only generated files and `.nojekyll` to `gh-pages`, preserving that
+branch's history and removing obsolete output. No personal token is required.
+It explicitly requests a Pages build because pushes using `GITHUB_TOKEN` do
+not trigger branch-based Pages publication automatically.
+
+For initial setup, after the workflow has created `gh-pages`, a repository
+maintainer or administrator must enable **Settings > Pages > Deploy from a
+branch > gh-pages > / (root)**. Then rerun the workflow to publish. Repository
+and organization policies must allow Actions to write contents and Pages.
+
+This deployment is independent of the legacy `forge-blog/mirror-sync` workflow.
+It does not disable that workflow, redirect the old site, or change the
+private-to-public content approval process.
+
+Run the analytics and deployment regression tests with Hugo on `PATH`:
+
+```bash
+node --test tests/*.test.mjs
+```
 
 ## Pageview analytics
 
