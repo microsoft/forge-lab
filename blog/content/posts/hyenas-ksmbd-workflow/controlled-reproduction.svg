@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="236" viewBox="0 0 600 236" role="img" aria-labelledby="proof-title proof-desc">
+  <title id="proof-title">The four bytes KASAN caught</title>
+  <desc id="proof-desc">Task 11 allocated a slab object. Task 34 freed it. Task 11 then read the first four bytes of the freed 64-byte region in smb2_tree_connect. The shaded portion of the bar shows the reported read to scale.</desc>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" fill="#292b28">
+    <text x="24" y="26" font-size="19" font-weight="650">The four bytes KASAN caught</text>
+    <rect x="24" y="44" width="260" height="46" rx="6" fill="#fbfaf7" stroke="#292b28" stroke-width="1.5"/>
+    <text x="154" y="73" text-anchor="middle" font-size="17">Task 11 allocates</text>
+    <path d="M284 67H314M308 62L314 67L308 72" fill="none" stroke="#292b28" stroke-width="1.5"/>
+    <rect x="316" y="44" width="260" height="46" rx="6" fill="#fbfaf7" stroke="#292b28" stroke-width="1.5"/>
+    <text x="446" y="73" text-anchor="middle" font-size="17">Task 34 frees</text>
+    <text x="44" y="121" font-size="17" font-weight="650">Task 11 reads the freed object</text>
+    <rect x="44" y="140" width="512" height="30" fill="#fbfaf7" stroke="#292b28" stroke-width="1.5"/>
+    <rect x="44" y="140" width="32" height="30" fill="#98482e" fill-opacity=".15" stroke="#98482e" stroke-width="1.5" stroke-dasharray="4 2"/>
+    <path d="M60 171V188H78" fill="none" stroke="#98482e" stroke-width="1.5"/>
+    <text x="86" y="194" font-size="16" fill="#98482e">4-byte read at offset 0</text>
+    <text x="556" y="220" text-anchor="end" font-size="16" fill="#65665e">64-byte slab region</text>
+  </g>
+</svg>

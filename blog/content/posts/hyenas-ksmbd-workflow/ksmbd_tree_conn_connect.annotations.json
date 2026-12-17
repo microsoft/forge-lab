@@ -1,0 +1,23 @@
+[
+  {
+    "sourceLine": 78,
+    "text": "INV: A published tree must remain unusable until access metadata is initialized: line 78 sets t_state (unsigned int) to TREE_NEW; ksmbd_tree_conn_lookup rejects that state at tree_connect.c:144, and smb2_tree_connect initializes maximal_access (int) and posix_extensions (bool) before setting TREE_CONNECTED under the write lock at smb2pdu.c:2045–2051.",
+    "propertyState": "enforced"
+  },
+  {
+    "sourceLine": 83,
+    "text": "LOCK: Publication into sess->tree_conns (struct xarray) must serialize with lookup and removal; lines 82–85 hold tree_conns_lock (struct rw_semaphore), matching the lookup, disconnect and logoff locking in tree_connect.c:129–175.",
+    "propertyState": "enforced"
+  },
+  {
+    "sourceLine": 83,
+    "text": "LIFECYCLE: The returned tree_conn (struct ksmbd_tree_connect *) must remain live after publication until smb2_tree_connect finishes initializing it. Line 80 supplies only one reference, while session logoff can erase even TREE_NEW entries and drop that reference after line 85 unlocks; exclusion of concurrent logoff across this interval was not verified.",
+    "propertyState": "unresolved"
+  },
+  {
+    "sourceLine": 100,
+    "text": "PRECOND: Callers must dereference status.tree_conn (struct ksmbd_tree_connect *) only when status.ret (unsigned int) equals KSMBD_TREE_CONN_STATUS_OK: insertion failure leaves the pointer assigned at line 79 dangling after line 98. Caller smb2_tree_connect:2016–2019 checks status before every success-path use.",
+    "propertyState": "delegated",
+    "delegatedTo": "caller"
+  }
+]

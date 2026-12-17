@@ -1,0 +1,8 @@
+<figure class="post-artwork hyenas-handoff" data-hyenas-handoff>
+  {{ partial "artwork-image.html" (dict "image" (.page.Resources.Get "cover.webp") "class" "hyenas-handoff-still" "alt" "An artisan braces a carved timber joint while fitting a wooden support beneath it.") }}
+  <div class="hyenas-handoff-layers" aria-hidden="true">
+    {{ range slice "base" "head" "arm" }}
+      {{ partial "artwork-image.html" (dict "image" ($.page.Resources.Get (printf "cover-%s.webp" .)) "class" (printf "hyenas-handoff-%s" .)) }}
+    {{ end }}
+  </div>
+</figure>

@@ -28,6 +28,12 @@
     {{ $motion := resources.Get (printf "js/%s.js" .) | minify | fingerprint }}
     <script src="{{ $motion.RelPermalink }}" integrity="{{ $motion.Data.Integrity }}" defer></script>
     {{ end }}
+    {{ if eq . "hyenas-handoff" }}
+    {{ $coverStyle := resources.Get "css/hyenas-handoff.css" | minify | fingerprint }}
+    <link rel="stylesheet" href="{{ $coverStyle.RelPermalink }}" integrity="{{ $coverStyle.Data.Integrity }}">
+    {{ $motion := resources.Get "js/hyenas-handoff.js" | minify | fingerprint }}
+    <script src="{{ $motion.RelPermalink }}" integrity="{{ $motion.Data.Integrity }}" defer></script>
+    {{ end }}
     {{ end }}
   </head>
   <body>

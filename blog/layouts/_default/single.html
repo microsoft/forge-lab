@@ -1,13 +1,13 @@
 {{ define "main" }}
 {{ $artwork := .Params.artwork | default "" }}
-{{ $hasArtwork := in (slice "rust-inspection" "kernel-repair") $artwork }}
+{{ $hasArtwork := in (slice "rust-inspection" "kernel-repair" "hyenas-handoff") $artwork }}
 <article class="post" data-slug="{{ .Slug }}">
   <header class="page-heading{{ if $hasArtwork }} page-heading-with-artwork{{ end }}">
     <a class="back-link" href="{{ "posts/" | relURL }}">← All writings</a>
     <h1>{{ .Title | markdownify }}</h1>
     <p class="post-meta">
       {{ with .Params.author }}
-      By {{ with $.Params.author_url }}<a href="{{ . }}">{{ $.Params.author }}</a>{{ else }}{{ . }}{{ end }}
+      By {{ with $.Params.author_url }}<a href="{{ . }}">{{ $.Params.author }}</a>{{ else }}{{ . | markdownify }}{{ end }}
       <span aria-hidden="true"> / </span>
       {{ end }}
       <time datetime="{{ .Date.Format "2006-01-02" }}">{{ .Date.Format "January 2, 2006" }}</time>

@@ -1,0 +1,163 @@
+.post-artwork.hyenas-handoff {
+  align-self: center;
+}
+
+.hyenas-handoff-layers {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.hyenas-handoff-layers img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.hyenas-handoff-head { transform-origin: 35.4817708333% 46.875%; }
+.hyenas-handoff-arm { transform-origin: 27.9947916667% 74.0234375%; }
+
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  .hyenas-handoff[data-layered] .hyenas-handoff-still { visibility: hidden; }
+  .hyenas-handoff[data-layered] .hyenas-handoff-layers { visibility: visible; }
+}
+
+.post[data-slug="hyenas-ksmbd-workflow"] .prose figure {
+  margin: 1.75rem 0;
+}
+
+.post[data-slug="hyenas-ksmbd-workflow"] .prose figure > a {
+  display: block;
+  max-width: 600px;
+  margin-inline: auto;
+  cursor: zoom-in;
+}
+
+.post[data-slug="hyenas-ksmbd-workflow"] .prose figure img {
+  width: 100%;
+}
+
+.post[data-slug="hyenas-ksmbd-workflow"] .prose figcaption {
+  margin-top: 12px;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.post[data-slug="hyenas-ksmbd-workflow"] .prose figure > a + figcaption {
+  max-width: 600px;
+  margin-inline: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+
+.post[data-slug="hyenas-ksmbd-workflow"] .prose figcaption p {
+  margin-bottom: 0;
+}
+
+.post[data-slug="hyenas-ksmbd-workflow"] .prose .hyenas-enriched {
+  min-width: 0;
+  margin: 1.5rem 0;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.post[data-slug="hyenas-ksmbd-workflow"] .prose .hyenas-enriched figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px 20px;
+  margin: 0;
+  padding: 15px 18px;
+  border-bottom: 1px solid var(--rule);
+  background: #fbfaf7;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.hyenas-enriched-location {
+  display: grid;
+  gap: 3px;
+}
+.hyenas-enriched-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+.hyenas-enriched figcaption strong {
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 600;
+}
+.hyenas-enriched-role {
+  padding: 0 6px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.hyenas-enriched-links {
+  display: flex;
+  gap: 12px;
+}
+.hyenas-enriched-links a { text-underline-offset: 3px; }
+.hyenas-enriched .highlight { min-width: 0; }
+.post[data-slug="hyenas-ksmbd-workflow"] .prose .hyenas-enriched pre {
+  margin: 0;
+  padding: 18px 18px 18px 12px;
+  background: #fbfaf7 !important;
+  font-size: 14px;
+  line-height: 1.65;
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow-x: auto;
+  tab-size: 4;
+}
+
+.post[data-slug="hyenas-ksmbd-workflow"] .prose .hyenas-enriched .hyenas-ln {
+  box-sizing: content-box;
+  flex: 0 0 4ch;
+  width: 4ch;
+  margin-right: 14px;
+  padding-right: 12px;
+  border-right: 1px solid var(--rule);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  user-select: none;
+  -webkit-user-select: none;
+  opacity: 0.75;
+}
+
+.post[data-slug="hyenas-ksmbd-workflow"] .prose table {
+  font-family: var(--sans);
+  font-size: 1rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.post[data-slug="hyenas-ksmbd-workflow"] .prose :is(th, td) {
+  vertical-align: top;
+  padding: 10px 12px;
+}
+
+@media (max-width: 700px) {
+  .post-artwork.hyenas-handoff {
+    width: 68%;
+    max-width: 320px;
+  }
+}
