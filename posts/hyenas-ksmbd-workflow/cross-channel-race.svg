@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="442" viewBox="0 0 600 442" role="img" aria-labelledby="race-title race-desc">
+  <title id="race-title">Two channels, one session, no creator reference</title>
+  <desc id="race-desc">An authenticated non-guest SMB3 client binds two channels to its own session. Channel A publishes a new tree connection with only the table&#x27;s reference, then releases the table lock. Channel B logs off, removes that entry, and drops the refcount from one to zero. Channel A resumes and uses freed memory. The fix adds a creator reference before unlocking, so removal leaves the object alive until the handler finishes. The interleaving is schematic and not to time scale.</desc>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" fill="#292b28">
+    <text x="24" y="28" font-size="19" font-weight="650">Two channels, one unowned pointer</text>
+    <text x="24" y="53" font-size="16" fill="#65665e">One session, two bound SMB3 channels</text>
+    <text x="156" y="88" font-size="17" font-weight="650" text-anchor="middle">A · TREE_CONNECT</text>
+    <text x="444" y="88" font-size="17" font-weight="650" text-anchor="middle">B · LOGOFF</text>
+    <path d="M156 104V330M444 104V330" fill="none" stroke="#292b28" stroke-width="1.5" opacity=".25"/>
+    <rect x="24" y="116" width="264" height="62" rx="6" fill="#fbfaf7" stroke="#292b28" stroke-width="1.5"/>
+    <text x="40" y="141" font-size="17" font-weight="650">1  Publish, then unlock</text>
+    <text x="40" y="165" font-size="16" fill="#98482e">1 table ref · 0 creator refs</text>
+    <rect x="312" y="190" width="264" height="62" rx="6" fill="#fbfaf7" stroke="#98482e" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <text x="328" y="215" font-size="17" font-weight="650">2  Remove the entry</text>
+    <text x="328" y="239" font-size="16" fill="#98482e">1 → 0 refs · tree freed</text>
+    <rect x="24" y="264" width="264" height="62" rx="6" fill="#fbfaf7" stroke="#98482e" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <text x="40" y="289" font-size="17" font-weight="650">3  Resume the creator</text>
+    <text x="40" y="313" font-size="16" fill="#98482e">Use the freed pointer</text>
+    <path d="M288 147H300V221H310M303 216L310 221L303 226" fill="none" stroke="#98482e" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <path d="M312 236H300V295H290M297 290L290 295L297 300" fill="none" stroke="#98482e" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <rect x="24" y="350" width="552" height="76" rx="6" fill="#fbfaf7" stroke="#292b28" stroke-width="1.5"/>
+    <text x="40" y="377" font-size="18" font-weight="650">With a creator reference</text>
+    <text x="40" y="405" font-size="16">Publish: 2   →   logoff: 1   →   creator put: 0</text>
+  </g>
+</svg>

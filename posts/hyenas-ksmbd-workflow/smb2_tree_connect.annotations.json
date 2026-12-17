@@ -1,0 +1,19 @@
+[
+  {
+    "sourceLine": 2016,
+    "text": "ERRPATH: Dereferencing status.tree_conn (struct ksmbd_tree_connect *) requires status.ret (unsigned int) to equal KSMBD_TREE_CONN_STATUS_OK, since insertion failure can return a dangling pointer; lines 2016–2019 gate every success-path dereference.",
+    "origin": "ksmbd_tree_conn_connect",
+    "propertyState": "enforced"
+  },
+  {
+    "sourceLine": 2017,
+    "text": "LIFECYCLE: The returned tree (struct ksmbd_tree_connect *) must remain live throughout initialization and publication. Its single reference belongs to the session table, whose logoff path can remove TREE_NEW entries; this handler acquires no private reference. Same-connection logoff waits for idle, but exclusion across bound connections remains unverified, exposing a plausible teardown-versus-initialization use-after-free.",
+    "origin": "ksmbd_tree_conn_connect",
+    "propertyState": "unresolved"
+  },
+  {
+    "sourceLine": 2050,
+    "text": "LOCK: Publishing t_state (unsigned int) as TREE_CONNECTED must occur only after maximal_access (int) and posix_extensions (bool) are initialized and under the reader's synchronization. Lines 2045–2051 initialize and publish under sess->tree_conns_lock (struct rw_semaphore), which tree_connect.c:141–149 also holds during lookup; this publication lock does not establish object lifetime before acquisition.",
+    "propertyState": "enforced"
+  }
+]
